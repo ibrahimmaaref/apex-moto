@@ -1,0 +1,6 @@
+{
+  "name": "Apex Moto",
+  "description": "A realistic 3D first-person highway motorcycle racing game with career missions, multiple environments, unlockable motorcycles, endless Free Road mode, cross-device controls, and graphics/FPS settings.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

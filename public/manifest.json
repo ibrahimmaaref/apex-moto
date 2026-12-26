@@ -1,0 +1,10 @@
+{
+  "name": "Apex Moto",
+  "short_name": "Apex Moto",
+  "description": "3D first-person highway motorcycle racing with missions, unlockable bikes, and endless Free Road mode.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#080b10",
+  "theme_color": "#080b10"
+}

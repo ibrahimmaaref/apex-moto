@@ -29,9 +29,13 @@ jobs:
         run: npm install --no-save --legacy-peer-deps electron electron-builder
 
       - name: Build portable Windows EXE
+        shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: npx electron-builder --win portable --x64 --config electron-builder.json --publish never
+        run: |
+          ELECTRON_VER=$(node -p "require('./node_modules/electron/package.json').version")
+          echo "Using Electron $ELECTRON_VER"
+          npx electron-builder --win portable --x64 --config electron-builder.json --c.electronVersion="$ELECTRON_VER" --publish never
 
       - name: Upload Windows EXE artifact
         uses: actions/upload-artifact@v4

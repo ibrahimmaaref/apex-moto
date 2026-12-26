@@ -1,0 +1,14 @@
+{
+  "appId": "com.apexmoto.racing",
+  "appName": "Apex Moto",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#080b10",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

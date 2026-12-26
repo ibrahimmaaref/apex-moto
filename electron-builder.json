@@ -1,0 +1,28 @@
+{
+  "appId": "com.apexmoto.racing",
+  "productName": "Apex Moto",
+  "directories": {
+    "output": "release-win"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*"
+  ],
+  "extraMetadata": {
+    "main": "electron/main.cjs"
+  },
+  "win": {
+    "target": [
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ],
+    "artifactName": "ApexMoto-Windows.exe"
+  },
+  "portable": {
+    "artifactName": "ApexMoto-Windows.exe"
+  },
+  "asar": true,
+  "compression": "maximum"
+}

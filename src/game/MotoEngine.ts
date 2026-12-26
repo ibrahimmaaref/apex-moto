@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MotoAudioEngine } from './audio';
 import { getBikeById, getMapById } from './data';
+import { GamepadManager } from './gamepad';
 import {
   buildCockpit,
   buildFullBikeModel,
@@ -45,12 +46,16 @@ export interface ControlInput {
   accel: boolean;
   brake: boolean;
   wheelie: boolean;
-  steerAnalog: number; // -1..1 for touch drag / tilt
+  steerAnalog: number; // -1..1 for touch drag / tilt / gamepad stick
+  throttleAnalog: number; // 0..1 for gamepad R2 / RT
+  brakeAnalog: number; // 0..1 for gamepad L2 / LT
 }
 
 interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
   onRunComplete: (result: RunResult) => void;
+  onGamepadChange?: (name: string | null) => void;
+  onGamepadAction?: (action: 'pause' | 'camera' | 'confirm' | 'back') => void;
 }
 
 const LANE_CENTERS = [-5.1, -1.7, 1.7, 5.1];
@@ -68,6 +73,8 @@ export class MotoEngine {
   private showroomScene: THREE.Scene;
   private envTexture: THREE.Texture;
   private audio = new MotoAudioEngine();
+  private gamepad = new GamepadManager();
+  private lastGamepadName: string | null = null;
   private isSoftwareGl: boolean;
   private maxAnisotropy: number;
 
@@ -164,6 +171,8 @@ export class MotoEngine {
     brake: false,
     wheelie: false,
     steerAnalog: 0,
+    throttleAnalog: 0,
+    brakeAnalog: 0,
   };
 
   // Loop & FPS pacing
@@ -956,6 +965,15 @@ export class MotoEngine {
     }
 
     if (this.mode === 'showroom') {
+      const gp = this.gamepad.poll();
+      if (gp.connected) {
+        if (Math.abs(gp.steer) > 0.08) {
+          this.showroomAutoSpin = false;
+          this.showroomAngle += gp.steer * dt * 2.4;
+        }
+        if (gp.backPressed) this.callbacks.onGamepadAction?.('back');
+        if (gp.confirmPressed) this.callbacks.onGamepadAction?.('confirm');
+      }
       this.updateShowroom(dt);
       this.renderer.render(this.showroomScene, this.camera);
     } else {
@@ -989,9 +1007,25 @@ export class MotoEngine {
     const isPlaying = this.mode === 'playing';
     const isPreview = this.mode === 'preview';
 
+    // Poll connected gamepad (PS4 DualShock 4, PS5, Xbox, Switch Pro, generic DirectInput)
+    const gp = this.gamepad.poll();
+    const gpName = gp.connected ? gp.name : null;
+    if (gpName !== this.lastGamepadName) {
+      this.lastGamepadName = gpName;
+      this.callbacks.onGamepadChange?.(gpName);
+    }
+    if (gp.connected) {
+      if (gp.pausePressed) this.callbacks.onGamepadAction?.('pause');
+      if (gp.cameraPressed && this.mode === 'playing') this.callbacks.onGamepadAction?.('camera');
+      if (gp.hornPressed && this.mode === 'playing') this.triggerHorn();
+      if (gp.confirmPressed && this.mode !== 'playing') this.callbacks.onGamepadAction?.('confirm');
+      if (gp.backPressed && this.mode !== 'playing') this.callbacks.onGamepadAction?.('back');
+    }
+
     // Determine effective controls
     let steerInput = 0;
     let throttle = 0;
+    let brakePowerInput = 0;
     let braking = false;
     let wantWheelie = false;
 
@@ -1005,9 +1039,21 @@ export class MotoEngine {
       if (Math.abs(this.input.steerAnalog) > 0.05) {
         steerInput = this.input.steerAnalog;
       }
-      throttle = this.input.accel || this.settings.autoAccel ? 1 : 0;
-      braking = this.input.brake;
-      wantWheelie = this.input.wheelie && throttle > 0 && !braking && this.speedMs > 18;
+      if (gp.connected && Math.abs(gp.steer) > 0.02) {
+        steerInput = gp.steer;
+      }
+      throttle = Math.max(
+        this.input.accel || this.settings.autoAccel ? 1 : 0,
+        this.input.throttleAnalog,
+        gp.connected ? gp.throttle : 0
+      );
+      brakePowerInput = Math.max(
+        this.input.brake ? 1 : 0,
+        this.input.brakeAnalog,
+        gp.connected ? gp.brake : 0
+      );
+      braking = brakePowerInput > 0.08;
+      wantWheelie = (this.input.wheelie || (gp.connected && gp.wheelie)) && throttle > 0.25 && !braking && this.speedMs > 18;
     }
 
     // Physics integration
@@ -1026,7 +1072,7 @@ export class MotoEngine {
         }
       } else {
         if (braking) {
-          this.speedMs = Math.max(isPreview ? 22 : 10, this.speedMs - brakeMs2 * dt);
+          this.speedMs = Math.max(isPreview ? 22 : 10, this.speedMs - brakeMs2 * Math.max(0.25, brakePowerInput) * dt);
         } else if (throttle > 0) {
           // Realistic power curve tapering smoothly near bike's true top speed
           const ratio = Math.min(1, this.speedMs / topSpeedMs);
@@ -1074,6 +1120,7 @@ export class MotoEngine {
       const newGear = Math.max(1, Math.min(bike.gears, Math.floor(spdNorm * bike.gears * 0.999) + 1));
       if (newGear > prevGear && isPlaying && !this.crashed) {
         this.audio.playShiftPop();
+        this.gamepad.rumble(0.14, 0.06, 55);
       }
       this.gear = newGear;
       const gearMin = ((this.gear - 1) / bike.gears) * bike.topSpeedKmh;
@@ -1356,6 +1403,7 @@ export class MotoEngine {
             const pts = Math.round((isOncoming ? 420 : 240) * this.combo);
             this.score += pts;
             this.audio.playNearMiss(isOncoming ? 1.3 : 1.0);
+            this.gamepad.rumble(isOncoming ? 0.55 : 0.38, isOncoming ? 0.25 : 0.12, 120);
             this.lastCallout = {
               id: ++this.calloutId,
               label: isOncoming ? 'Oncoming Pass' : 'Close Call',
@@ -1381,6 +1429,7 @@ export class MotoEngine {
     this.crashTimer = 1.25;
     this.shakeAmp = 0.28;
     this.audio.playCrash();
+    this.gamepad.rumble(0.95, 1.0, 420);
     this.lastCallout = {
       id: ++this.calloutId,
       label: 'Impact',

@@ -69,6 +69,7 @@ export default function App() {
   const [result, setResult] = useState<RunResult | null>(null);
   const [isTouchViewport, setIsTouchViewport] = useState<boolean>(detectTouchDevice);
   const [unlockToast, setUnlockToast] = useState<string | null>(null);
+  const [connectedGamepad, setConnectedGamepad] = useState<string | null>(null);
 
   const selectedBike = useMemo(() => getBikeById(save.selectedBikeId), [save.selectedBikeId]);
   const garageBike = useMemo(() => getBikeById(garageBikeId), [garageBikeId]);
@@ -82,6 +83,9 @@ export default function App() {
   activeRunRef.current = activeRun;
   const screenRef = useRef<ScreenView>(screen);
   screenRef.current = screen;
+  const showSettingsRef = useRef(showSettings);
+  showSettingsRef.current = showSettings;
+  const gamepadActionRef = useRef<(action: 'pause' | 'camera' | 'confirm' | 'back') => void>(() => {});
 
   const updateSave = useCallback((updater: (prev: SaveData) => SaveData) => {
     setSave((prev) => {
@@ -160,6 +164,11 @@ export default function App() {
         });
         setScreen('result');
       },
+      onGamepadChange: (name) => {
+        setConnectedGamepad(name);
+        if (name) setUnlockToast(`Controller connected: ${name}`);
+      },
+      onGamepadAction: (action) => gamepadActionRef.current(action),
     });
     engineRef.current = engine;
 
@@ -390,6 +399,29 @@ export default function App() {
     if (!result?.mission) return null;
     return MISSIONS.find((m) => m.id === result.mission!.id + 1) ?? null;
   }, [result]);
+
+  // Keep gamepad button handler synced with current React state
+  gamepadActionRef.current = (action) => {
+    if (action === 'pause') {
+      if (showSettingsRef.current) setShowSettings(false);
+      else handlePauseToggle();
+    } else if (action === 'camera') {
+      cycleCamera();
+    } else if (action === 'back') {
+      if (showSettingsRef.current) setShowSettings(false);
+      else if (screenRef.current === 'paused') handlePauseToggle();
+      else if (screenRef.current !== 'home' && screenRef.current !== 'playing') goHome();
+    } else if (action === 'confirm') {
+      if (showSettingsRef.current) return;
+      if (screenRef.current === 'paused') handlePauseToggle();
+      else if (screenRef.current === 'result') {
+        if (result?.victory && nextMission) startMission(nextMission);
+        else retryRun();
+      } else if (screenRef.current === 'home') {
+        setScreen('missions');
+      }
+    }
+  };
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#080b10]">
@@ -692,6 +724,7 @@ export default function App() {
       {showSettings && (
         <SettingsModal
           settings={save.settings}
+          connectedGamepad={connectedGamepad}
           onChange={handleSettingsChange}
           onClose={() => setShowSettings(false)}
           onResetProgress={handleResetProgress}

@@ -4,6 +4,7 @@ import { FpsCap, GraphicsPreset, GraphicsSettings, ResolutionScale } from '../ga
 
 interface SettingsModalProps {
   settings: GraphicsSettings;
+  connectedGamepad?: string | null;
   onChange: (next: GraphicsSettings) => void;
   onClose: () => void;
   onResetProgress: () => void;
@@ -31,7 +32,7 @@ const RES_OPTIONS: { value: ResolutionScale; label: string }[] = [
   { value: 0, label: 'Auto' },
 ];
 
-export function SettingsModal({ settings, onChange, onClose, onResetProgress }: SettingsModalProps) {
+export function SettingsModal({ settings, connectedGamepad, onChange, onClose, onResetProgress }: SettingsModalProps) {
   const [confirmReset, setConfirmReset] = useState(false);
 
   const update = <K extends keyof GraphicsSettings>(key: K, val: GraphicsSettings[K]) => {
@@ -216,6 +217,27 @@ export function SettingsModal({ settings, onChange, onClose, onResetProgress }: 
                 onChange={(e) => update('steeringSensitivity', Number(e.target.value))}
                 className="moto-slider mt-2 w-full"
               />
+            </div>
+          </div>
+
+          {/* Gamepad Support Guide */}
+          <div className="space-y-2 border-t border-white/10 pt-5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-semibold text-white">Gamepad / Controller</span>
+              <span className={`text-xs font-medium ${connectedGamepad ? 'text-emerald-400' : 'text-white/50'}`}>
+                {connectedGamepad ? connectedGamepad : 'No controller detected'}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-white/60">
+              Supports PS4 DualShock 4, PS5 DualSense, Xbox, Switch Pro, and USB/Bluetooth pads. Plug in or pair, then press any button.
+            </p>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 pt-1 text-xs text-white/75">
+              <span>Steer · Left Stick / D-Pad</span>
+              <span>Throttle · R2 / RT / X (A)</span>
+              <span>Brake · L2 / LT / Square (X)</span>
+              <span>Wheelie · L1 / LB / R1 / RB</span>
+              <span>Camera · Triangle / Y</span>
+              <span>Horn · Circle / B · Pause · Options</span>
             </div>
           </div>
 
